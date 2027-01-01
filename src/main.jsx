@@ -32,7 +32,7 @@ const readRoute = () => {
 };
 
 function App() {
-  const [products, setProducts] = useState(() => readLocal('cyluxe-products-v3', sampleProducts));
+  const [products, setProducts] = useState(() => readLocal('cyluxe-products-v4', sampleProducts));
   const [cart, setCart] = useState(() => readLocal('cyluxe-cart', []));
   const [orders, setOrders] = useState(() => readLocal('cyluxe-orders', []));
   const [route, setRoute] = useState(readRoute);
@@ -82,7 +82,7 @@ function App() {
     }).catch(() => setNotice('We could not confirm that payment yet. Contact the store with your order number.'));
     window.history.replaceState({}, '', window.location.pathname);
   }, []);
-  useEffect(() => saveLocal('cyluxe-products-v3', products), [products]);
+  useEffect(() => saveLocal('cyluxe-products-v4', products), [products]);
   useEffect(() => saveLocal('cyluxe-cart', cart), [cart]);
   useEffect(() => saveLocal('cyluxe-orders', orders), [orders]);
   useEffect(() => {

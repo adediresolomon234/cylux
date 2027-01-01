@@ -1,0 +1,19 @@
+# Preview of the storefront only. Orders, payments and the admin need the Cloudflare Worker.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Keep this rule first: /api must fail here, or the site would treat index.html as a real answer.
+[[redirects]]
+  from = "/api/*"
+  to = "/api-unavailable.json"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
