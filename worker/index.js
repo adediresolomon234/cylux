@@ -1,16 +1,11 @@
+import { deliveryFee, pickupAddress, states } from '../src/delivery.js';
+import { brandNames } from '../src/brands.js';
+import { categoryNames, sampleProducts as products } from '../src/catalogue.js';
+
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8' },
 });
-
-const products = [
-  { id: 'silk-press', name: 'Silk Press Bundles', category: 'Bundles', price: 78500, old_price: 92000, description: 'Soft, full-bodied 100% virgin hair with a natural lustre.', image: 'https://images.pexels.com/photos/36200018/pexels-photo-36200018.jpeg?auto=compress&cs=tinysrgb&w=900', stock: 12, status: 'active' },
-  { id: 'soft-life', name: 'Soft Life Closure Wig', category: 'Wigs', price: 148000, old_price: null, description: 'Ready-to-wear body wave, made for your everyday.', image: 'https://images.pexels.com/photos/27411737/pexels-photo-27411737.jpeg?auto=compress&cs=tinysrgb&w=900', stock: 7, status: 'active' },
-  { id: 'curl-cream', name: 'Cloud Nine Curl Cream', category: 'Care', price: 18500, old_price: null, description: 'A creamy, nourishing definition for curls and coils.', image: 'https://images.pexels.com/photos/30345423/pexels-photo-30345423.jpeg?auto=compress&cs=tinysrgb&w=900', stock: 24, status: 'active' },
-  { id: 'everyday-clip', name: 'Everyday Clip-In Set', category: 'Extensions', price: 49000, old_price: null, description: 'Five easy pieces for a little extra length and volume.', image: 'https://images.pexels.com/photos/18642707/pexels-photo-18642707.jpeg?auto=compress&cs=tinysrgb&w=900', stock: 9, status: 'active' },
-  { id: 'scalp-serum', name: 'Root Ritual Scalp Serum', category: 'Care', price: 22000, old_price: null, description: 'A lightweight botanical oil to nourish your scalp.', image: 'https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?auto=format&fit=crop&w=900&q=85', stock: 18, status: 'active' },
-  { id: 'deep-wave', name: 'Deep Wave Bundle', category: 'Bundles', price: 67500, old_price: null, description: 'Defined, touchable waves with beautiful movement.', image: 'https://images.unsplash.com/photo-1582328555849-f56e78425d1d?auto=format&fit=crop&w=900&q=85', stock: 0, status: 'active' },
-];
 
 const cookieName = 'cyluxe_admin';
 const encoder = new TextEncoder();
@@ -41,7 +36,7 @@ async function isAdmin(request, env) {
 const adminCookie = (token, maxAge) => `${cookieName}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/api/admin; Max-Age=${maxAge}`;
 
 async function adminOrders(env) {
-  const { results } = await env.DB.prepare(`SELECT id, customer_name, email, phone, address, total, payment_method, payment_status, order_status, provider_reference, created_at FROM orders ORDER BY created_at DESC`).all();
+  const { results } = await env.DB.prepare(`SELECT id, customer_name, email, phone, address, notes, delivery_method, delivery_fee, total, payment_method, payment_status, order_status, provider_reference, created_at FROM orders ORDER BY created_at DESC`).all();
   for (const order of results) {
     const items = await env.DB.prepare('SELECT product_id AS id, quantity, unit_price FROM order_items WHERE order_id = ?').bind(order.id).all();
     order.items = items.results;
@@ -127,7 +122,7 @@ export default {
       if (url.pathname === '/api/admin/me' && request.method === 'GET') return json({ ok: true });
       if (url.pathname === '/api/admin/orders' && request.method === 'GET') return json(await adminOrders(env));
       if (url.pathname === '/api/admin/products' && request.method === 'GET') {
-        const { results } = await env.DB.prepare('SELECT * FROM products ORDER BY name').all();
+        const { results } = await env.DB.prepare('SELECT * FROM products WHERE status != ? ORDER BY name').bind('archived').all();
         return json(results);
       }
       if (url.pathname === '/api/admin/products' && request.method === 'POST') {
@@ -135,27 +130,38 @@ export default {
         if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Provide valid product details.' }, 400);
         const name = typeof body?.name === 'string' ? body.name.trim() : '';
         const category = String(body?.category || '');
+        const brand = String(body?.brand || '');
         const description = typeof body?.description === 'string' ? body.description.trim() : '';
         const image = typeof body?.image === 'string' ? body.image.trim() : '';
         let imageUrl;
         try { imageUrl = new URL(image); } catch {}
-        if (!name || name.length > 120 || !['Wigs', 'Bundles', 'Extensions', 'Care'].includes(category)) return json({ error: 'Enter a product name and valid category.' }, 400);
+        if (!name || name.length > 120 || !categoryNames.includes(category)) return json({ error: 'Enter a product name and valid category.' }, 400);
+        if (brand && !brandNames.includes(brand)) return json({ error: 'Choose a brand from the list.' }, 400);
         if (!Number.isSafeInteger(body.price) || body.price < 1 || body.price > 100000000) return json({ error: 'Enter a valid product price.' }, 400);
         if (body.old_price !== null && body.old_price !== undefined && (!Number.isSafeInteger(body.old_price) || body.old_price <= body.price || body.old_price > 100000000)) return json({ error: 'The original price must be greater than the sale price.' }, 400);
         if (!Number.isInteger(body.stock) || body.stock < 0 || body.stock > 100000) return json({ error: 'Enter a valid stock quantity.' }, 400);
         if (description.length > 1000 || !imageUrl || imageUrl.protocol !== 'https:' || image.length > 2048) return json({ error: 'Enter a description under 1,000 characters and a valid HTTPS image URL.' }, 400);
         const slug = name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'product';
         const id = `${slug}-${crypto.randomUUID().slice(0, 8)}`;
-        const product = { id, name, category, price: body.price, old_price: body.old_price ?? null, description, image, stock: body.stock, status: 'active' };
-        await env.DB.prepare('INSERT INTO products (id, name, category, price, old_price, description, image, stock, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .bind(product.id, product.name, product.category, product.price, product.old_price, product.description, product.image, product.stock, product.status).run();
+        const product = { id, name, category, brand, price: body.price, old_price: body.old_price ?? null, description, image, stock: body.stock, status: 'active' };
+        await env.DB.prepare('INSERT INTO products (id, name, category, brand, price, old_price, description, image, stock, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(product.id, product.name, product.category, product.brand, product.price, product.old_price, product.description, product.image, product.stock, product.status).run();
         return json(product, 201);
       }
       const productMatch = url.pathname.match(/^\/api\/admin\/products\/([\w-]+)$/);
       if (productMatch && request.method === 'PUT') {
         const body = await request.json().catch(() => null);
-        if (!body || !Number.isInteger(body.stock) || body.stock < 0 || body.stock > 100000) return json({ error: 'Enter a valid stock quantity.' }, 400);
-        const result = await env.DB.prepare('UPDATE products SET stock = ? WHERE id = ?').bind(body.stock, productMatch[1]).run();
+        const changes = [];
+        if (body?.stock !== undefined) {
+          if (!Number.isInteger(body.stock) || body.stock < 0 || body.stock > 100000) return json({ error: 'Enter a valid stock quantity.' }, 400);
+          changes.push(['stock', body.stock]);
+        }
+        if (body?.price !== undefined) {
+          if (!Number.isInteger(body.price) || body.price < 1 || body.price > 100000000) return json({ error: 'Enter a valid product price.' }, 400);
+          changes.push(['price', body.price]);
+        }
+        if (!changes.length) return json({ error: 'Enter a stock quantity or a price.' }, 400);
+        const result = await env.DB.prepare(`UPDATE products SET ${changes.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ?`).bind(...changes.map(([, value]) => value), productMatch[1]).run();
         return result.meta.changes ? json({ ok: true }) : json({ error: 'Product not found.' }, 404);
       }
       const verifyMatch = url.pathname.match(/^\/api\/admin\/orders\/(CY-[A-Z0-9]+)\/verify$/);
@@ -170,9 +176,14 @@ export default {
     if (url.pathname === '/api/orders' && request.method === 'POST') {
       if (!env.DB) return json({ error: 'Store database is not configured.' }, 503);
       const body = await request.json().catch(() => null);
-      if (!body || !body.customer_name || !body.email || !body.phone || !body.address || !Array.isArray(body.items)) {
-        return json({ error: 'Please provide customer details and at least one item.' }, 400);
+      const text = (name, max) => typeof body?.[name] === 'string' ? body[name].trim().slice(0, max) : '';
+      const customer = { name: text('customer_name', 121), email: text('email', 160), phone: text('phone', 24) };
+      const delivery = { method: body?.delivery_method, street: text('street', 200), city: text('city', 80), state: text('state', 40), notes: text('notes', 500) };
+      if (!customer.name || !/^\S+@\S+\.\S+$/.test(customer.email) || !/^[0-9+\s-]{7,}$/.test(customer.phone) || !Array.isArray(body.items)) {
+        return json({ error: 'Check your name, email address and phone number.' }, 400);
       }
+      if (delivery.method !== 'delivery' && !(delivery.method === 'pickup' && pickupAddress)) return json({ error: 'Choose how you want to get your order.' }, 400);
+      if (delivery.method === 'delivery' && (!delivery.street || !delivery.city || !states.includes(delivery.state))) return json({ error: 'Enter your full delivery address.' }, 400);
       const method = body.payment_method;
       if (!['opay', 'interswitch', 'bank_transfer'].includes(method)) return json({ error: 'Choose a supported payment method.' }, 400);
       if (method === 'opay') return json({ error: 'OPay checkout is not connected yet. OPay must provide the merchant-specific endpoint and credentials before it can accept payments.' }, 503);
@@ -185,16 +196,19 @@ export default {
       const rows = await env.DB.prepare(`SELECT id, name, price, stock FROM products WHERE status = 'active' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
       const byId = new Map(rows.results.map((item) => [item.id, item]));
       const orderItems = body.items.map(({ id, quantity }) => ({ product: byId.get(id), quantity }));
-      if (orderItems.some(({ product, quantity }) => !product || product.stock < quantity)) return json({ error: 'One or more items are no longer available in that quantity.' }, 409);
-      const total = orderItems.reduce((sum, { product, quantity }) => sum + product.price * quantity, 0);
+      if (orderItems.some(({ product, quantity }) => !product || product.price < 1 || product.stock < quantity)) return json({ error: 'One or more items are no longer available in that quantity.' }, 409);
+      const fee = deliveryFee(delivery.method, delivery.state);
+      const total = orderItems.reduce((sum, { product, quantity }) => sum + product.price * quantity, 0) + (fee || 0);
+      if (body.expected_total !== total) return json({ error: 'A price in your bag has changed. Refresh the page to see the new total.' }, 409);
+      const address = delivery.method === 'pickup' ? 'Store pickup' : [delivery.street, delivery.city, delivery.state].join(', ');
       const id = `CY-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
       const reference = id;
-      await env.DB.prepare('INSERT INTO orders (id, customer_name, email, phone, address, total, payment_method, provider_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(id, body.customer_name, body.email, body.phone, body.address, total, method, reference).run();
+      await env.DB.prepare('INSERT INTO orders (id, customer_name, email, phone, address, notes, delivery_method, delivery_fee, total, payment_method, provider_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, customer.name, customer.email, customer.phone, address, delivery.notes, delivery.method, fee, total, method, reference).run();
       for (const { product, quantity } of orderItems) {
         await env.DB.prepare('INSERT INTO order_items (order_id, product_id, quantity, unit_price) VALUES (?, ?, ?, ?)').bind(id, product.id, quantity, product.price).run();
       }
-      const response = { id, total, payment_method: method, payment_status: 'pending', order_status: 'awaiting_payment' };
+      const response = { id, total, delivery_fee: fee, payment_method: method, payment_status: 'pending', order_status: 'awaiting_payment' };
       if (method === 'interswitch') {
         response.checkout = {
           action: String(env.INTERSWITCH_MODE || 'TEST').toUpperCase() === 'LIVE' ? 'https://newwebpay.interswitchng.com/collections/w/pay' : 'https://newwebpay-sandbox.interswitchng.com/collections/w/pay',
@@ -205,9 +219,9 @@ export default {
             txn_ref: id,
             amount: String(total * 100),
             currency: '566',
-            cust_name: body.customer_name,
-            cust_email: body.email,
-            cust_mobile_no: body.phone,
+            cust_name: customer.name,
+            cust_email: customer.email,
+            cust_mobile_no: customer.phone,
             pay_item_name: 'Cyluxe hair order',
           },
         };

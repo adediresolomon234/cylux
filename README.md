@@ -1,6 +1,6 @@
 # Cyluxe Boutique
 
-A responsive hair boutique with a local demo storefront, inventory and order workspace, and a Cloudflare Worker + D1 foundation.
+A responsive store for hair products and wig tools, with a local demo storefront, inventory and order workspace, and a Cloudflare Worker + D1 foundation.
 
 ## Local demo
 

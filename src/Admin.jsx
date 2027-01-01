@@ -3,11 +3,12 @@ import {
   Banknote, Check, ExternalLink, LayoutDashboard, LockKeyhole, LogOut, Menu, Minus,
   Package, Plus, Search, ShoppingCart, TriangleAlert, Users, X,
 } from 'lucide-react';
+import { brandNames, plain } from './brands';
+import { categoryNames } from './catalogue';
 import { api, money } from './lib';
 import './admin.css';
 
 const LOW_STOCK = 5;
-const PRODUCT_CATEGORIES = ['Wigs', 'Bundles', 'Extensions', 'Care'];
 const METHOD_LABELS = { bank_transfer: 'Bank transfer', interswitch: 'Interswitch', opay: 'OPay' };
 const PAGES = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -63,7 +64,7 @@ function Login({ onSignedIn, setView }) {
   </main>;
 }
 
-function Workspace({ products, orders, setView, updateStock, addProduct, markPaid, isAdmin, demoMode, setDemoMode, setIsAdmin, onSignOut }) {
+function Workspace({ products, orders, setView, updateStock, updatePrice, addProduct, markPaid, isAdmin, demoMode, setDemoMode, setIsAdmin, onSignOut }) {
   const [page, setPage] = useState(pageFromHash);
   const [menuOpen, setMenuOpen] = useState(false);
   const [openOrderId, setOpenOrderId] = useState(null);
@@ -105,7 +106,7 @@ function Workspace({ products, orders, setView, updateStock, addProduct, markPai
       <main className="adm-content">
         {page === 'overview' && <Overview products={products} orders={orders} go={go} onOpenOrder={setOpenOrderId} />}
         {page === 'orders' && <Orders orders={orders} onOpenOrder={setOpenOrderId} />}
-        {page === 'products' && <Products products={products} updateStock={updateStock} />}
+        {page === 'products' && <Products products={products} updateStock={updateStock} updatePrice={updatePrice} />}
         {page === 'customers' && <Customers orders={orders} />}
       </main>
     </div>
@@ -119,7 +120,7 @@ function Overview({ products, orders, go, onOpenOrder }) {
   const [days, setDays] = useState(30);
   const paid = orders.filter(isPaid);
   const pending = orders.filter((order) => !isPaid(order));
-  const lowStock = products.filter((product) => product.stock < LOW_STOCK).sort((a, b) => a.stock - b.stock);
+  const lowStock = products.filter((product) => product.price > 0 && product.stock < LOW_STOCK).sort((a, b) => a.stock - b.stock);
   return <>
     <div className="adm-stats">
       <Stat icon={Banknote} label="Paid revenue" value={money(sumTotals(paid))} note={`From ${plural(paid.length, 'paid order')}`} />
@@ -210,17 +211,17 @@ function OrdersTable({ orders, onOpenOrder, filtered }) {
   </table></div>;
 }
 
-function Products({ products, updateStock }) {
+function Products({ products, updateStock, updatePrice }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [stock, setStock] = useState('all');
   const rows = products.filter((item) => (category === 'all' || item.category === category) &&
-    (stock === 'all' || stockState(item.stock) === stock) && item.name.toLowerCase().includes(query.trim().toLowerCase()));
+    (stock === 'all' || stockState(item.stock) === stock) && plain(`${item.brand || ''} ${item.name}`).includes(plain(query).trim()));
   return <section className="adm-card">
     <div className="adm-toolbar">
       <SearchBox value={query} onChange={setQuery} placeholder="Search products" />
       <div className="adm-selects">
-        <select className="adm-select" aria-label="Category" value={category} onChange={(event) => setCategory(event.target.value)}><option value="all">All categories</option>{PRODUCT_CATEGORIES.map((name) => <option key={name}>{name}</option>)}</select>
+        <select className="adm-select" aria-label="Category" value={category} onChange={(event) => setCategory(event.target.value)}><option value="all">All categories</option>{categoryNames.map((name) => <option key={name}>{name}</option>)}</select>
         <select className="adm-select" aria-label="Stock status" value={stock} onChange={(event) => setStock(event.target.value)}><option value="all">All stock levels</option><option value="in">In stock</option><option value="low">Low stock</option><option value="out">Sold out</option></select>
       </div>
     </div>
@@ -228,10 +229,10 @@ function Products({ products, updateStock }) {
       <thead><tr><th>Product</th><th>Category</th><th>Status</th><th>Stock</th><th className="is-num">Price</th></tr></thead>
       <tbody>{rows.map((item) => <tr key={item.id}>
         <td><div className="adm-product"><img src={item.image} alt="" /><b>{item.name}</b></div></td>
-        <td>{item.category}</td>
-        <td><StockBadge stock={item.stock} /></td>
+        <td>{item.category}{item.brand && <small>{item.brand}</small>}</td>
+        <td>{item.price < 1 ? <span className="adm-badge is-warn">Needs a price</span> : <StockBadge stock={item.stock} />}</td>
         <td><StockEditor item={item} updateStock={updateStock} /></td>
-        <td className="is-num">{money(item.price)}{item.old_price && <small><s>{money(item.old_price)}</s></small>}</td>
+        <td className="is-num"><PriceEditor item={item} updatePrice={updatePrice} />{item.old_price && <small><s>{money(item.old_price)}</s></small>}</td>
       </tr>)}</tbody>
     </table></div> : <Empty title="No matching products" text="Try a different search or filter." />}
     <p className="adm-table-foot">Showing {rows.length} of {plural(products.length, 'product')}</p>
@@ -251,6 +252,18 @@ function StockEditor({ item, updateStock }) {
     <input aria-label={`Stock for ${item.name}`} inputMode="numeric" value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
     <button aria-label={`Add one ${item.name}`} onClick={() => updateStock(item.id, 1)}><Plus size={14} /></button>
   </div>;
+}
+
+function PriceEditor({ item, updatePrice }) {
+  const [draft, setDraft] = useState(String(item.price || ''));
+  useEffect(() => setDraft(String(item.price || '')), [item.price]);
+  const commit = async () => {
+    const next = Number(draft);
+    const reset = () => setDraft(String(item.price || ''));
+    if (!Number.isInteger(next) || next < 1 || next > 100000000 || (item.old_price && next >= item.old_price)) reset();
+    else if (next !== item.price && !await updatePrice(item.id, next)) reset();
+  };
+  return <label className="adm-price">₦<input aria-label={`Price for ${item.name}`} inputMode="numeric" placeholder="Set price" value={draft} onChange={(event) => setDraft(event.target.value.replace(/[^0-9]/g, ''))} onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></label>;
 }
 
 function Customers({ orders }) {
@@ -302,6 +315,7 @@ function OrderDrawer({ order, products, markPaid, onClose }) {
       const price = item.unit_price ?? product?.price;
       return <li key={item.id}>{product && <img src={product.image} alt="" />}<span><b>{product?.name || item.name || item.id}</b><small>Qty {item.quantity}</small></span>{price !== undefined && <span>{money(price * item.quantity)}</span>}</li>;
     })}</ul>
+    <div className="adm-total"><span>{order.delivery_method === 'pickup' ? 'Store pickup' : 'Delivery'}</span><span>{order.delivery_fee === null || order.delivery_fee === undefined ? 'Fee to be confirmed' : money(order.delivery_fee)}</span></div>
     <div className="adm-total"><span>Total</span><strong>{money(order.total)}</strong></div>
     <h3>Customer</h3>
     <dl className="adm-details">
@@ -309,6 +323,7 @@ function OrderDrawer({ order, products, markPaid, onClose }) {
       <dt>Email</dt><dd><a href={`mailto:${order.email}`}>{order.email}</a></dd>
       <dt>Phone</dt><dd><a href={`tel:${order.phone}`}>{order.phone}</a></dd>
       <dt>Address</dt><dd>{order.address}</dd>
+      {order.notes && <><dt>Notes</dt><dd>{order.notes}</dd></>}
     </dl>
     <h3>Payment</h3>
     <dl className="adm-details"><dt>Method</dt><dd>{METHOD_LABELS[order.payment_method] || order.payment_method}</dd></dl>
@@ -327,7 +342,7 @@ function ProductDrawer({ addProduct, onClose, onSaved }) {
     setSaving(true);
     setError('');
     const product = await addProduct({
-      name: data.get('name').trim(), category: data.get('category'), price, old_price: oldPrice,
+      name: data.get('name').trim(), category: data.get('category'), brand: data.get('brand'), price, old_price: oldPrice,
       stock: Number(data.get('stock')), image: data.get('image').trim(), description: data.get('description').trim(),
     });
     if (product) onSaved();
@@ -336,10 +351,11 @@ function ProductDrawer({ addProduct, onClose, onSaved }) {
   return <Drawer title="Add product" onClose={onClose} footer={<><button className="adm-btn" type="button" onClick={onClose}>Cancel</button><button className="adm-btn adm-btn-primary" form="adm-product-form" disabled={saving}>{saving ? 'Saving…' : 'Save product'}</button></>}>
     <form id="adm-product-form" className="adm-form" onSubmit={submit}>
       <label className="adm-field">Product name<input name="name" required maxLength="120" pattern=".*\S.*" /></label>
+      <label className="adm-field">Brand<select name="brand"><option value="">No brand</option>{[...brandNames].sort((a, b) => a.localeCompare(b, 'en')).map((name) => <option key={name}>{name}</option>)}</select></label>
       <label className="adm-field">Description<textarea name="description" rows="4" maxLength="1000" /></label>
       <label className="adm-field">Image URL<input name="image" type="url" pattern="https://.*" required placeholder="https://" /></label>
       <div className="adm-form-row">
-        <label className="adm-field">Category<select name="category">{PRODUCT_CATEGORIES.map((name) => <option key={name}>{name}</option>)}</select></label>
+        <label className="adm-field">Category<select name="category">{categoryNames.map((name) => <option key={name}>{name}</option>)}</select></label>
         <label className="adm-field">Stock<input name="stock" type="number" min="0" max="100000" required defaultValue="0" /></label>
       </div>
       <div className="adm-form-row">

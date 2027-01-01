@@ -1,58 +1,58 @@
 /* Landing page */
-.landing{--gutter:max(6.3vw,calc((100vw - 1300px)/2))}
 .landing h1,.landing h2{margin:0;font-family:var(--serif);font-weight:500;color:var(--ink);text-wrap:balance}
 .landing h2{font-size:clamp(28px,3vw,38px);line-height:1.15}
 .landing .button{min-height:52px;padding:0 24px;gap:12px;font-size:15px}
-.lp-hero{display:grid;grid-template-columns:minmax(0,1fr) 56%;min-height:min(640px,calc(100vh - 110px));background:#f1e4dc}
+.lp-hero{display:grid;grid-template-columns:minmax(0,1fr) 54%;height:clamp(480px,calc(100vh - 120px),620px);background:#fbe7ee}
 .lp-hero-copy{align-self:center;padding:56px 40px 56px 0;margin-left:var(--gutter)}
-.landing .lp-hero h1{font-size:clamp(42px,4.7vw,68px);line-height:1.06}
-.lp-hero-copy>p{max-width:430px;margin:22px 0 32px;font-size:18px;line-height:1.6;color:#5b564f}
+.landing .lp-hero h1{font-size:clamp(42px,4.6vw,66px);line-height:1.06}
+.lp-hero-copy>p{max-width:430px;margin:22px 0 32px;font-size:18px;line-height:1.6;color:#525159}
 .lp-actions{display:flex;flex-wrap:wrap;gap:12px}
-.landing .lp-button-line{border:1px solid #8c857c;background:transparent}
-.lp-button-line:hover{background:#fff8}
-.lp-hero-image{height:100%;min-height:0;object-position:50% 30%}
-.lp-facts{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 32px;padding:20px var(--gutter);border-bottom:1px solid var(--line);font-size:15px;color:#5b5a53}
-.lp-facts p{margin:0}
-.lp-facts b{font-weight:600;color:var(--ink)}
-.lp-facts button{padding:0;border:0;background:none;color:var(--rose);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.landing .lp-button-line{border:1px solid #807e8a;background:transparent}
+.landing .lp-button-line:hover{background:#fff8}
+.lp-hero-image{height:100%;min-height:0;object-position:50% 62%}
 .lp-section{padding:76px var(--gutter) 0}
-.lp-featured{padding-bottom:84px}
-.lp-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:20px;margin-bottom:28px}
-.lp-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:28px}
-.lp-tile{display:grid;grid-template-columns:1fr auto;align-items:center;gap:14px 8px;padding:0;border:0;background:none;text-align:left}
-.lp-tile img{grid-column:1/-1;aspect-ratio:4/5;background:#eae5dd;transition:opacity .2s}
-.lp-tile:hover img{opacity:.9}
-.lp-tile b{display:block;font:500 21px var(--serif)}
-.lp-tile small{display:block;margin-top:3px;font-size:14px;color:#6b6a63}
-.lp-tile svg{transition:transform .2s}
-.lp-tile:hover svg{transform:translateX(4px)}
-.lp-featured .product-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:32px 20px}
-.lp-featured .product-image-wrap{height:auto;aspect-ratio:4/5}
-.lp-featured .product-title-row{display:block}
-.lp-featured .product-price{display:block;margin-top:6px}
-.lp-story{display:grid;grid-template-columns:1fr 1fr;background:var(--green);color:#fff}
-.lp-story>img{height:100%;min-height:460px;max-height:560px;object-position:50% 35%}
+.lp-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px 20px;margin-top:28px}
+.lp-tile{display:flex;flex-direction:column;text-decoration:none}
+.lp-tile:first-child{grid-column:span 2}
+.lp-tile img{height:clamp(200px,23vw,300px);background:#efeff2;transition:opacity .2s}
+.lp-tile:hover img{opacity:.88}
+.lp-tile b{margin-top:14px;font:500 19px/1.25 var(--serif)}
+.lp-tile:hover b{color:var(--accent)}
+.lp-tile small{margin-top:5px;font-size:14px;line-height:1.45;color:#64626c}
+.lp-pills{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0 30px}
+.lp-pills button{min-height:44px;padding:0 20px;border:1px solid #c9c8ce;border-radius:22px;background:#fff;font-size:15px;white-space:nowrap}
+.lp-pills button:hover{border-color:var(--accent)}
+.lp-pills button[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:#fff;font-weight:600}
+.lp-brands{padding-bottom:84px}
+.lp-section-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:10px 20px;margin-bottom:28px}
+.lp-section-head .text-link{text-decoration:none}
+.lp-brands ul{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.lp-brands li a{min-height:78px;height:100%;display:grid;place-items:center;padding:8px 12px;border:1px solid #d9d8de;font:500 18px/1.25 var(--serif);text-align:center;text-decoration:none;transition:border-color .2s,color .2s}
+.lp-brands li a:hover{border-color:var(--accent);color:var(--accent)}
+.lp-story{display:grid;grid-template-columns:1fr 1fr;background:#fbe7ee}
+.lp-story>img{height:100%;min-height:420px;max-height:520px;object-position:50% 30%}
 .lp-story>div{align-self:center;max-width:560px;padding:56px 11%}
-.landing .lp-story h2{color:#fff;font-size:clamp(32px,3.6vw,48px)}
-.lp-story p{margin:20px 0 30px;font-size:17px;line-height:1.7;color:#e4e8e3}
-.lp-button-light{background:#fff;color:var(--ink)}
+.landing .lp-story h2{font-size:clamp(32px,3.6vw,48px)}
+.lp-story p{margin:20px 0 30px;font-size:17px;line-height:1.7;color:#5f5d66}
 
-@media(max-width:1000px){.lp-tiles,.lp-featured .product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.lp-tile img{aspect-ratio:1}.lp-hero{min-height:520px}}
 @media(max-width:760px){
-.landing{--gutter:20px}
-.lp-hero{display:flex;flex-direction:column-reverse;min-height:0}
-.lp-hero-image{height:min(46vh,380px);object-position:50% 25%}
+.lp-hero{display:flex;flex-direction:column-reverse;height:auto}
+.lp-hero-image{height:min(40vh,340px)}
 .lp-hero-copy{align-self:auto;margin:0;padding:26px 20px 34px}
-.landing .lp-hero h1{font-size:40px}
+.landing .lp-hero h1{font-size:38px}
 .lp-hero-copy>p{margin:14px 0 22px;font-size:16px}
 .lp-actions .button{flex:1;padding:0 12px;white-space:nowrap}
-.lp-facts{flex-direction:column}
 .lp-section{padding-top:52px}
-.lp-featured{padding-bottom:56px}
-.lp-tiles{gap:24px 12px;margin-top:20px}
-.lp-featured .product-grid{gap:28px 12px}
+.lp-brands{padding-bottom:56px}
+.lp-brands ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lp-brands li:last-child{grid-column:1/-1}
+.lp-brands li a{min-height:60px;font-size:16px}
 .lp-section-head{margin-bottom:20px}
-.lp-tile b{font-size:19px}
+.lp-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 12px;margin-top:20px}
+.lp-tile img{height:44vw}
+.lp-tile b{font-size:17px}
+.lp-pills{flex-wrap:nowrap;margin-inline:-20px;padding-inline:20px;overflow-x:auto;scrollbar-width:none}
+.lp-pills button{flex:none}
 .lp-story{grid-template-columns:1fr}
 .lp-story>img{height:300px;min-height:0}
 .lp-story>div{padding:40px 20px 48px}
