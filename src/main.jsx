@@ -1,24 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Menu, Minus, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, X,
+  ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Menu, Minus, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, UserRound, X,
 } from 'lucide-react';
 import Admin from './Admin';
 import Landing from './Landing';
 import ProductGrid from './ProductGrid';
 import ProductPage from './ProductPage';
 import { CheckoutPage, OrderPage } from './Checkout';
+import { AccountPage, ResetPage, TrackPage } from './Account';
 import { deliveryFee } from './delivery';
 import BrandsPage from './BrandsPage';
 import { brands, plain } from './brands';
 import { categories, sampleProducts } from './catalogue';
-import { Link, api, money, navigate, shopPath } from './lib';
+import { Link, api, money, navigate, shopPath, storeEmail, storePhone, storePhoneText, storeWhatsapp } from './lib';
 import './styles.css';
 
 const readLocal = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 };
-const saveLocal = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+const saveLocal = (key, value) => {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage is full or blocked: the page still works, it just won’t remember. */ }
+};
 const readRoute = () => {
   const path = window.location.pathname.replace(/\/$/, '');
   const params = new URLSearchParams(window.location.search);
@@ -28,6 +31,8 @@ const readRoute = () => {
   if (path.startsWith('/product/')) return { view: 'product', id: path.slice('/product/'.length) };
   if (path === '/checkout') return { view: 'checkout' };
   if (path.startsWith('/order/')) return { view: 'order', id: path.slice('/order/'.length) };
+  if (path === '/account/orders' || path === '/account/settings') return { view: 'account', section: path.slice('/account/'.length) };
+  if (path === '/account' || path === '/track' || path === '/reset') return { view: path.slice(1) };
   return { view: 'landing' };
 };
 
@@ -35,12 +40,16 @@ function App() {
   const [products, setProducts] = useState(() => readLocal('cyluxe-products-v4', sampleProducts));
   const [cart, setCart] = useState(() => readLocal('cyluxe-cart', []));
   const [orders, setOrders] = useState(() => readLocal('cyluxe-orders', []));
+  // Everyone’s orders, for the admin only. `orders` above holds just the ones made on this device.
+  const [storeOrders, setStoreOrders] = useState([]);
   const [route, setRoute] = useState(readRoute);
   const [currentPage, setCurrentPage] = useState(1);
   const [panel, setPanel] = useState('');
   const [notice, setNotice] = useState('');
   const [sort, setSort] = useState('featured');
+  // Development starts with pretend orders, then switches to the local server once it can take real (test) ones.
   const [demoMode, setDemoMode] = useState(import.meta.env.DEV);
+  const [account, setAccount] = useState({ ready: false, customer: null, orders: [] });
   const [isAdmin, setIsAdmin] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [paymentReturn, setPaymentReturn] = useState(null);
@@ -64,14 +73,30 @@ function App() {
         return product ? [{ ...item, product }] : [];
       }));
     }).catch(() => {});
-    api('payment-config').then(setPaymentConfig).catch(() => {});
+    api('payment-config').then((config) => {
+      setPaymentConfig(config);
+      if (config.paystackReady || config.bankTransferReady || config.interswitchReady) setDemoMode(false);
+    }).catch(() => {});
+    api('account').then((result) => setAccount({ ready: true, ...result })).catch(() => setAccount((current) => ({ ...current, ready: true })));
     api('admin/me').then(() => setIsAdmin(true)).catch(() => {});
   }, []);
   useEffect(() => {
     if (!isAdmin || demoMode) return;
-    api('admin/orders').then(setOrders).catch((error) => setNotice(error.message));
+    const loadOrders = () => api('admin/orders').then(setStoreOrders);
+    loadOrders().catch((error) => setNotice(error.message));
     api('admin/products').then(setProducts).catch((error) => setNotice(error.message));
-  }, [isAdmin, demoMode]);
+    if (view !== 'admin') return;
+    // Keeps checking while the admin is open, so new payments appear by themselves.
+    const timer = setInterval(() => loadOrders().catch((error) => { if (error.status === 401) setIsAdmin(false); }), 30000);
+    return () => clearInterval(timer);
+  }, [isAdmin, demoMode, view]);
+  useEffect(() => {
+    if (!demoMode) return;
+    // Demo orders live in this browser, so pick up ones placed in another tab.
+    const sync = (event) => { if (event.key === 'cyluxe-orders') setOrders(readLocal('cyluxe-orders', [])); };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [demoMode]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const reference = params.get('order');
@@ -91,7 +116,7 @@ function App() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const filtered = products.filter((item) => item.status !== 'archived' &&
+  const filtered = products.filter((item) => item.status === 'active' &&
     (!route.category || item.category === route.category.name) &&
     (!route.brand || item.brand === route.brand.name) &&
     plain(`${item.brand || ''} ${item.name} ${item.category} ${item.description}`).includes(plain(route.query).trim()))
@@ -140,18 +165,85 @@ function App() {
     setNotice(`${product.name} added to inventory`);
     return product;
   };
+  const updateOrder = (id, changes) => {
+    const update = (list) => list.map((item) => item.id === id ? { ...item, ...changes } : item);
+    setOrders(update);
+    setStoreOrders(update);
+    setAccount((current) => ({ ...current, orders: update(current.orders) }));
+  };
+  // Also brings in orders made on this device with the same email before signing in.
+  const signedIn = async (result) => {
+    setAccount({ ready: true, ...result });
+    const earlier = orders.filter((order) => order.email?.toLowerCase() === result.customer.email && !result.orders.some((item) => item.id === order.id)).slice(0, 20);
+    if (demoMode || !earlier.length) return;
+    await Promise.all(earlier.map((order) => api('orders/track', { method: 'POST', body: JSON.stringify({ id: order.id, contact: order.email }) }).catch(() => {})));
+    await api('account').then((next) => setAccount({ ready: true, ...next })).catch(() => {});
+  };
+  const customerSignOut = async () => {
+    try { await api('account/logout', { method: 'POST' }); }
+    catch (error) { setNotice(error.message); return; }
+    // The next person on this device should not see these orders.
+    const mine = new Set(account.orders.map((order) => order.id));
+    setOrders((current) => current.filter((order) => !mine.has(order.id)));
+    setAccount({ ready: true, customer: null, orders: [] });
+    navigate('/account');
+  };
+  const trackOrder = async ({ id, contact }) => {
+    if (demoMode) {
+      const found = orders.find((order) => order.id === id.trim().toUpperCase() && [order.email, order.phone].includes(contact.trim()));
+      if (!found) throw new Error('We couldn’t find an order with those details.');
+      return found;
+    }
+    const order = await api('orders/track', { method: 'POST', body: JSON.stringify({ id, contact }) });
+    setOrders((current) => [order, ...current.filter((item) => item.id !== order.id)]);
+    // Tracking adds the order to the account, so wait for it before showing the order there.
+    if (account.customer) await api('account').then((next) => setAccount({ ready: true, ...next })).catch(() => {});
+    return order;
+  };
+  // Unpaid orders are cancelled at once. Paid ones ask the store, because money has to go back.
+  const cancelOrder = async (order) => {
+    if (demoMode) { updateOrder(order.id, order.payment_status === 'paid' ? { cancel_request: 'requested' } : { order_status: 'cancelled', cancelled_at: new Date().toISOString() }); return; }
+    const { items, ...changes } = await api(`orders/${order.id}/cancel`, { method: 'POST', body: JSON.stringify({ contact: order.email }) });
+    updateOrder(order.id, changes);
+  };
   const markPaid = async (order) => {
     try {
       if (!demoMode) await api(`admin/orders/${order.id}/verify`, { method: 'POST' });
-      setOrders((current) => current.map((item) => item.id === order.id ? { ...item, payment_status: 'paid', order_status: 'processing' } : item));
+      updateOrder(order.id, { payment_status: 'paid', order_status: 'processing', paid_at: new Date().toISOString() });
       setNotice(`Payment verified for ${order.id}`);
     } catch (error) { setNotice(error.message); }
+  };
+  const changeOrder = async (order, changes) => {
+    try { if (!demoMode) await api(`admin/orders/${order.id}`, { method: 'PUT', body: JSON.stringify(changes) }); }
+    catch (error) { setNotice(error.message); return false; }
+    const stamp = { shipped: 'shipped_at', delivered: 'delivered_at', cancelled: 'cancelled_at' }[changes.order_status];
+    updateOrder(order.id, { ...changes, ...(stamp && { [stamp]: new Date().toISOString() }), ...(['shipped', 'delivered'].includes(changes.order_status) && order.cancel_request === 'requested' && { cancel_request: 'declined' }) });
+    if (!demoMode && changes.order_status === 'cancelled') api('admin/products').then(setProducts).catch(() => {});
+    return true;
+  };
+  const checkPayment = async (order) => {
+    if (demoMode) { setNotice('Test orders update by themselves. This asks Paystack once the store is live.'); return; }
+    try {
+      const result = await api(`admin/orders/${order.id}/check`, { method: 'POST' });
+      if (result.payment_status === 'paid') setStoreOrders(await api('admin/orders'));
+      else setNotice(result.attempts ? 'Paystack has no completed payment for this order.' : 'The customer hasn’t opened Paystack for this order yet.');
+    } catch (error) { setNotice(error.message); }
+  };
+  const changeProduct = async (id, changes) => {
+    try { if (!demoMode) await api(`admin/products/${id}`, { method: 'PUT', body: JSON.stringify(changes) }); }
+    catch (error) { setNotice(error.message); return false; }
+    setProducts((current) => current.map((product) => product.id === id ? { ...product, ...changes } : product).filter((product) => product.status !== 'archived'));
+    return true;
+  };
+  const uploadPhoto = async (blob) => {
+    if (demoMode) return new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsDataURL(blob); });
+    return (await api('admin/images', { method: 'POST', body: blob, headers: { 'content-type': 'image/jpeg' } })).image;
   };
   const signOut = async () => {
     try { await api('admin/logout', { method: 'POST' }); }
     catch (error) { setNotice(error.message); return; }
     setIsAdmin(false);
-    setOrders([]);
+    setStoreOrders([]);
   };
   const placeOrder = async (details) => {
     const items = cart.map(({ product, quantity }) => ({ id: product.id, quantity, name: product.name, unit_price: product.price }));
@@ -172,12 +264,15 @@ function App() {
       catch (error) { return { error: error.message }; }
     }
     setOrders((current) => [order, ...current]);
+    if (account.customer) setAccount((current) => ({ ...current, orders: [{ ...order, items: items.map((item) => ({ ...item, image: products.find((product) => product.id === item.id)?.image })) }, ...current.orders] }));
     setCart([]);
     return { order };
   };
+  const ownOrder = view === 'order' && account.customer && account.orders.some((order) => order.id === route.id);
+  const orderPage = view === 'order' && <OrderPage key={route.id} id={route.id} embedded={ownOrder} account={account} cancelOrder={cancelOrder} orders={orders} paymentConfig={paymentConfig} demoMode={demoMode} updateOrder={updateOrder} />;
   return <>
     {view !== 'admin' && <>
-      <Header route={route} cartCount={cartCount} openPanel={setPanel} />
+      <Header route={route} customer={account.customer} cartCount={cartCount} openPanel={setPanel} />
     </>}
 
     {view !== 'admin' ? <>
@@ -185,17 +280,20 @@ function App() {
       {view === 'catalog' && <CatalogPage route={route} products={filtered} pageProducts={pageProducts} pageCount={pageCount} currentPage={currentPage} setCurrentPage={setCurrentPage} sort={sort} setSort={updateSort} addToCart={addToCart} />}
       {view === 'brands' && <BrandsPage />}
       {view === 'product' && <ProductPage key={route.id} id={route.id} products={products} addToCart={addToCart} />}
-      {view === 'checkout' && <CheckoutPage cart={cart} subtotal={subtotal} paymentConfig={paymentConfig} demoMode={demoMode} placeOrder={placeOrder} openBag={() => setPanel('cart')} />}
-      {view === 'order' && <OrderPage id={route.id} orders={orders} paymentConfig={paymentConfig} demoMode={demoMode} />}
+      {view === 'checkout' && <CheckoutPage account={account} cart={cart} subtotal={subtotal} paymentConfig={paymentConfig} demoMode={demoMode} placeOrder={placeOrder} openBag={() => setPanel('cart')} />}
+      {!ownOrder && orderPage}
+      {(view === 'account' || ownOrder) && <AccountPage section={ownOrder ? 'orders' : route.section || 'profile'} trackOrder={trackOrder} account={account} onSignedIn={signedIn} onSignOut={customerSignOut} onCustomer={(customer) => setAccount((current) => ({ ...current, customer }))} notify={setNotice}>{ownOrder && orderPage}</AccountPage>}
+      {view === 'track' && <TrackPage trackOrder={trackOrder} />}
+      {view === 'reset' && <ResetPage onSignedIn={signedIn} notify={setNotice} />}
       <Footer onHelp={() => setPanel('help')} paymentConfig={paymentConfig} />
-    </> : <Admin products={products} orders={orders} setView={setView} updateStock={updateStock} updatePrice={updatePrice} addProduct={addProduct} markPaid={markPaid} isAdmin={isAdmin} demoMode={demoMode} setDemoMode={setDemoMode} setIsAdmin={setIsAdmin} onSignOut={signOut} />}
+    </> : <Admin products={products} orders={demoMode ? orders : storeOrders} setView={setView} updateStock={updateStock} updatePrice={updatePrice} addProduct={addProduct} changeProduct={changeProduct} uploadPhoto={uploadPhoto} changeOrder={changeOrder} checkPayment={checkPayment} notify={setNotice} markPaid={markPaid} isAdmin={isAdmin} demoMode={demoMode} setDemoMode={setDemoMode} setIsAdmin={setIsAdmin} onSignOut={signOut} />}
 
-    {notice && <div className="toast"><Check size={17} />{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
+    {notice && <div className="toast" popover="manual" ref={(element) => { if (element && !element.matches(':popover-open')) element.showPopover?.(); }}><Check size={17} />{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
     {panel && view !== 'admin' && <SidePanel panel={panel} cart={cart} subtotal={subtotal} changeQuantity={changeQuantity} onClose={() => setPanel('')} paymentReturn={paymentReturn} />}
   </>;
 }
 
-function Header({ route, cartCount, openPanel }) {
+function Header({ route, customer, cartCount, openPanel }) {
   const bar = useRef(null);
   useEffect(() => {
     const current = bar.current?.querySelector('[aria-current]');
@@ -214,7 +312,10 @@ function Header({ route, cartCount, openPanel }) {
         <input key={route.query || ''} name="q" type="search" defaultValue={route.query || ''} placeholder="Search products" aria-label="Search products" />
         <button aria-label="Search"><Search size={19} /></button>
       </form>
+      <div className="header-actions">
+      <Link className="icon-button account-button" to="/account" aria-label={customer ? 'Your account' : 'Sign in'} title={customer ? 'Your account' : 'Sign in'}><UserRound size={22} /></Link>
       <button className="icon-button bag-button" aria-label={`Shopping bag, ${cartCount} items`} onClick={() => openPanel('cart')}><ShoppingBag size={22} />{cartCount > 0 && <span className="bag-count">{cartCount}</span>}</button>
+      </div>
     </header>
     <nav className="category-bar" aria-label="Product categories" ref={bar}>
       <Link to="/brands" aria-current={route.view === 'brands' ? 'page' : undefined}>Brands</Link>
@@ -247,13 +348,13 @@ function BrandLogo() {
 }
 
 function Footer({ onHelp, paymentConfig }) {
-  const payments = [(!paymentConfig || paymentConfig.bankTransferReady) && 'Bank transfer', (!paymentConfig || paymentConfig.interswitchReady) && 'Interswitch', paymentConfig?.opayReady && 'OPay'].filter(Boolean);
+  const payments = [(!paymentConfig || paymentConfig.bankTransferReady) && !paymentConfig?.paystackReady && 'Bank transfer', paymentConfig?.paystackReady && 'Paystack', paymentConfig?.interswitchReady && 'Interswitch'].filter(Boolean);
   return <footer className="site-footer">
     <div className="footer-main">
       <div className="footer-brand"><div className="wordmark footer-wordmark"><BrandLogo /></div><p>Hair, made personal.<br />Made with love in Lagos.</p></div>
       <div className="footer-links">
         <div><b>Shop</b><Link to="/shop">All products</Link><Link to="/brands">Brands</Link>{categories.map((category) => <Link key={category.slug} to={shopPath(category.name)}>{category.name}</Link>)}</div>
-        <div><b>Help</b><button onClick={onHelp}>Contact us</button><a href="mailto:hello@cyluxe.ng">hello@cyluxe.ng</a><span>Monday to Saturday<br />9:00 am – 6:00 pm</span></div>
+        <div><b>Help</b><Link to="/track">Track your order</Link><Link to="/account">Your account</Link><button onClick={onHelp}>Contact us</button><a href={`mailto:${storeEmail}`}>{storeEmail.split('@')[0]}<wbr />@{storeEmail.split('@')[1]}</a><a href={`tel:${storePhone}`}>{storePhoneText}</a><a href={storeWhatsapp} target="_blank" rel="noreferrer">WhatsApp</a><span>Monday to Saturday<br />9:00 am – 6:00 pm</span></div>
         {payments.length > 0 && <div><b>Ways to pay</b>{payments.map((name) => <span key={name}>{name}</span>)}</div>}
       </div>
     </div>
@@ -275,8 +376,8 @@ function SidePanel({ panel, cart, subtotal, changeQuantity, onClose, paymentRetu
         </>}
       </>}
       {step === 'payment-return' && <div className="confirmation"><span className="confirmation-check"><Check size={24} /></span><p>Order <b>{paymentReturn?.id}</b></p><div className="transfer-note"><b>{paymentReturn?.payment_status === 'paid' ? 'Payment verified' : 'Payment not confirmed yet'}</b><span>{paymentReturn?.payment_status === 'paid' ? `We received ${money(paymentReturn.total)}. Your order is now being prepared.` : 'We could not confirm payment yet. Your order remains pending; contact the store with your order number if you completed payment.'}</span></div><button className="button button-dark" onClick={onClose}>Back to the shop <ArrowRight size={16} /></button></div>}
-      {step === 'help' && <div className="help-content"><p>We’d love to help you find your feel-good. Drop us a note and our team will be in touch.</p><a href="mailto:hello@cyluxe.ng">hello@cyluxe.ng <ArrowUpRight size={15} /></a><p className="help-hours">Monday – Saturday<br />9:00 am – 6:00 pm WAT</p></div>}
-      {step === 'menu' && <div className="mobile-panel-links"><Link to="/shop" onClick={onClose}>All products <ArrowRight size={18} /></Link><Link to="/brands" onClick={onClose}>Brands <ArrowRight size={18} /></Link>{categories.map((category) => <Link key={category.slug} to={shopPath(category.name)} onClick={onClose}>{category.name} <ArrowRight size={18} /></Link>)}</div>}
+      {step === 'help' && <div className="help-content"><p>We’d love to help you find your feel-good. Call us or send a message and our team will be in touch.</p><div className="help-links"><a href={storeWhatsapp} target="_blank" rel="noreferrer">Chat on WhatsApp <ArrowUpRight size={15} /></a><a href={`tel:${storePhone}`}>{storePhoneText}</a><a href={`mailto:${storeEmail}`}>{storeEmail}</a></div><p className="help-hours">Monday – Saturday<br />9:00 am – 6:00 pm WAT</p></div>}
+      {step === 'menu' && <div className="mobile-panel-links"><Link to="/shop" onClick={onClose}>All products <ArrowRight size={18} /></Link><Link to="/brands" onClick={onClose}>Brands <ArrowRight size={18} /></Link>{categories.map((category) => <Link key={category.slug} to={shopPath(category.name)} onClick={onClose}>{category.name} <ArrowRight size={18} /></Link>)}<Link to="/track" onClick={onClose}>Track your order <ArrowRight size={18} /></Link><Link to="/account" onClick={onClose}>Your account <ArrowRight size={18} /></Link></div>}
     </aside>
   </div>;
 }

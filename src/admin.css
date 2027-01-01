@@ -155,3 +155,38 @@
 .adm-price{display:inline-flex;align-items:center;gap:4px}
 .adm-table .adm-product b{white-space:normal}
 .adm-price input{width:92px;height:36px;padding:0 8px;border:1px solid #d8d7db;border-radius:8px;background:#fff;font:inherit;text-align:right}
+
+.adm-badge.is-paid { background: #fbe7ee; color: #a3325a; }
+.adm-badge svg { vertical-align: -1px; }
+.adm-dot { margin-left: 8px; padding: 1px 7px; border-radius: 9px; background: var(--a-accent); color: #fff; font-size: 11px; font-weight: 600; }
+.adm-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+.adm-link svg { vertical-align: -2px; }
+.adm .adm-danger { justify-self: start; margin-top: 20px; color: #9a2a20; }
+.adm-new.has-new { border-color: var(--a-accent); }
+.adm-new li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 20px; border-top: 1px solid var(--a-line); }
+.adm-payment { margin-top: 16px; padding: 14px 16px; border-radius: 8px; background: #fbecc8; }
+.adm-payment.is-paid { background: #fbe7ee; }
+.adm-payment > b { display: block; margin-bottom: 8px; font-size: 16px; }
+.adm-payment dt { color: #55535c; }
+.adm-whatsapp { margin-top: 14px; }
+.adm-drawer .adm-form > .adm-btn { justify-self: start; }
+.adm-table .adm-product .adm-row-link { white-space: normal; text-align: left; }
+.adm-photo { display: flex; align-items: center; gap: 16px; }
+.adm-photo img, .adm-photo > span { width: 96px; height: 96px; flex: none; display: grid; place-items: center; border: 1px solid var(--a-line); border-radius: 8px; object-fit: contain; background: #fff; color: var(--a-muted); }
+.adm-photo .adm-btn { position: relative; cursor: pointer; }
+.adm-photo .adm-btn:focus-within { outline: 2px solid var(--a-accent); outline-offset: 1px; }
+.adm-photo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.adm-photo p { margin-top: 8px; }
+.adm-check { display: flex; align-items: flex-start; gap: 10px; font-weight: 500; }
+.adm-check input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--a-accent); }
+.adm-check small { font-weight: 400; }
+@media (max-width: 560px) { .adm-toolbar .adm-actions { width: 100%; } .adm-new li { align-items: flex-start; } }
+
+.adm-orders-btn { position: relative; flex: none; }
+.adm-orders-btn span { position: absolute; top: 0; right: -2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--a-accent); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+.adm-new-bar { display: flex; align-items: center; gap: 10px; padding: 12px 20px; background: #fbe7ee; color: var(--a-accent-dark); border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.adm-new-bar .adm-link, .adm-new-bar .adm-btn { margin-left: auto; flex: none; }
+.adm-wants { display: block; margin-top: 4px; color: var(--a-accent-dark); font-weight: 600; }
+.adm-request { margin: 14px 0 16px; padding: 14px 16px; border-radius: 8px; background: #fbe7ee; }
+.adm-request p { margin: 4px 0 12px; }
+.adm-request div { display: flex; gap: 8px; }

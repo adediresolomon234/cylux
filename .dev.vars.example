@@ -8,7 +8,5 @@ INTERSWITCH_MERCHANT_CODE=""
 INTERSWITCH_PAY_ITEM_ID=""
 INTERSWITCH_MODE="TEST"
 
-# OPay's docs require provider-specific endpoints and credentials from its business team.
-# OPAY_MERCHANT_ID=""
-# OPAY_PUBLIC_KEY=""
-# OPAY_SECRET_KEY=""
+# From Paystack: Settings > API Keys. Starts with sk_test_.
+PAYSTACK_SECRET_KEY=""

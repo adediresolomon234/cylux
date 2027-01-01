@@ -22,7 +22,7 @@ const pick = (products, names) => {
 
 export default function Landing({ products, addToCart, onHelp }) {
   const [job, setJob] = useState(jobs[0]);
-  const available = products.filter((product) => product.status !== 'archived' && product.stock > 0);
+  const available = products.filter((product) => product.status === 'active' && product.stock > 0);
   const picks = pick(available, job.from);
   return <main className="landing">
     <section className="lp-hero">

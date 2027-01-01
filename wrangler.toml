@@ -3,6 +3,10 @@ main = "worker/index.js"
 compatibility_date = "2026-12-27"
 account_id = "9377910288eee9565ed51dd202bd4cd0"
 
+[vars]
+# Safe to publish. Swap for the pk_live_ key at launch. The secret key must never go in this file.
+PAYSTACK_PUBLIC_KEY = "pk_test_7ad268721282d9afd2ceeca00b43cb9be04638ad"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "cyluxe-store"

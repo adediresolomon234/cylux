@@ -9,7 +9,11 @@ npm install
 npm run dev
 ```
 
-Open the Vite URL (normally `http://localhost:5173`). In development, the Admin button opens a demo workspace; enter `demo` if prompted. Demo inventory, orders and checkout are saved in this browser only. They do not charge a payment method or create live orders.
+Open the Vite URL (normally `http://localhost:5173`). When the local API is running with a payment method set up (for example the Paystack test keys), the site uses it: orders and customer accounts are saved in the local database, and `/admin` asks for `ADMIN_PASSWORD` from `.dev.vars`. Otherwise it falls back to a demo whose orders stay in this browser.
+
+## Customer accounts
+
+Customers can create an account at `/account`, or track an order at `/track` with the order number and their email or phone. Unpaid orders are cancelled at once. For paid orders the customer sends a request, which you answer in the admin; refunds are sent from the Paystack dashboard, then marked as refunded. The site sends no emails, so a forgotten password is handled under **Customers > New password link**. Password checks use PBKDF2, which may need more CPU time than the Workers free plan allows, so test sign-in after deploying.
 
 ## Cloudflare setup
 
@@ -26,7 +30,8 @@ The Cloudflare account ID is set in `wrangler.toml`. The D1 database ID and merc
 ## Payments
 
 - **Bank transfer:** enabled only after all three bank details are configured. Orders remain pending until an admin checks the bank statement and selects **Verify transfer**. Verification is idempotent and decrements inventory once.
+- **Paystack:** `PAYSTACK_PUBLIC_KEY` is in `wrangler.toml`. Put `PAYSTACK_SECRET_KEY` in `.dev.vars` locally, and use `npx wrangler secret put PAYSTACK_SECRET_KEY` for the live Worker. Both keys must be test or both live. In the Paystack dashboard, set the webhook URL to `https://YOUR-DOMAIN/api/payments/paystack/webhook`. The Worker asks Paystack to confirm the amount before marking an order paid.
 - **Interswitch:** set `INTERSWITCH_MERCHANT_CODE` and `INTERSWITCH_PAY_ITEM_ID`; `INTERSWITCH_MODE` defaults to `TEST`. Checkout redirects to Interswitch, then the Worker re-queries the transaction and checks the confirmed amount before marking the order paid. Browser redirect data alone is never trusted.
-- **OPay:** intentionally disabled. OPay's published onboarding requires a business account and provider-selected endpoints/credentials; those integration details are not included here. Do not accept OPay orders until OPay supplies the merchant-specific API details and the adapter is completed.
+- **OPay, card, transfer and USSD:** all go through Paystack. OPay is part of Paystack's Bank channel. Switch on each channel in the Paystack dashboard under Settings > Preferences.
 
 Keep credentials out of source control. Configure production values in Cloudflare Worker secrets/variables, not the browser bundle. Test provider transactions in their sandbox before switching to live mode.

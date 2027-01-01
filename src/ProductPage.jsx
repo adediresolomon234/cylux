@@ -6,7 +6,7 @@ import { Link, money, shopPath } from './lib';
 
 export default function ProductPage({ id, products, addToCart }) {
   const [quantity, setQuantity] = useState(1);
-  const active = products.filter((item) => item.status !== 'archived');
+  const active = products.filter((item) => item.status === 'active');
   const product = active.find((item) => item.id === id);
   if (!product) return <main className="product-page"><div className="empty-results"><p>We couldn’t find that product.</p><Link className="button button-dark" to="/shop">See all products</Link></div></main>;
 
