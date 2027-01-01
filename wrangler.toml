@@ -1,0 +1,15 @@
+name = "cyluxe-boutique"
+main = "worker/index.js"
+compatibility_date = "2026-12-27"
+account_id = "9377910288eee9565ed51dd202bd4cd0"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cyluxe-store"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"

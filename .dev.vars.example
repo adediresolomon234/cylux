@@ -1,0 +1,14 @@
+# Copy to .dev.vars for local Worker development. Never commit real values.
+ADMIN_PASSWORD="choose-a-long-unique-password"
+SESSION_SECRET="generate-a-random-secret-at-least-32-bytes"
+BANK_NAME="Your bank"
+BANK_ACCOUNT_NAME="Cyluxe Boutique"
+BANK_ACCOUNT_NUMBER=""
+INTERSWITCH_MERCHANT_CODE=""
+INTERSWITCH_PAY_ITEM_ID=""
+INTERSWITCH_MODE="TEST"
+
+# OPay's docs require provider-specific endpoints and credentials from its business team.
+# OPAY_MERCHANT_ID=""
+# OPAY_PUBLIC_KEY=""
+# OPAY_SECRET_KEY=""
